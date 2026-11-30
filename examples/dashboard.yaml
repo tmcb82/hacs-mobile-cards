@@ -1,0 +1,50 @@
+# Paste into a dashboard's raw configuration editor (or add each card through the UI).
+# Every card below also has a visual editor, so YAML is optional.
+views:
+  - title: Home
+    path: home
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: custom:mobile-deck-separator
+            name: Living room
+            icon: mdi:sofa-outline
+          - type: custom:mobile-deck-button
+            entity: light.living_room
+            show_slider: true          # swipe sideways to dim
+          - type: custom:mobile-deck-button
+            entity: cover.blinds
+            name: Blinds
+            hold_action:
+              action: navigate
+              navigation_path: '#blinds'   # opens the popup below
+
+          # Popup: invisible until something navigates to #blinds
+          - type: custom:mobile-deck-popup
+            hash: '#blinds'
+            name: Blinds
+            icon: mdi:blinds
+            cards:
+              - type: tile
+                entity: cover.blinds
+                features:
+                  - type: cover-position
+
+          # The dock. Add it to every view for a seamless handover.
+          - type: custom:mobile-deck-dock
+            labels: active            # active | always | never
+            hide_header: true
+            hide_sidebar: true
+            items:
+              - name: Home
+                icon: mdi:home
+                tap_action: { action: navigate, navigation_path: /lovelace/home }
+              - name: Climate
+                icon: mdi:thermostat
+                tap_action: { action: navigate, navigation_path: /lovelace/climate }
+              - name: Alarm
+                icon: mdi:shield-home
+                entity: alarm_control_panel.house   # red dot while armed/triggered
+                tap_action: { action: navigate, navigation_path: /lovelace/security }
