@@ -1,0 +1,94 @@
+# Mobile Deck
+
+Mobile-first dashboard cards for Home Assistant, in the spirit of Bubble Card.
+
+- **Dock**: a floating bottom menu that replaces Home Assistant's top bar and sidebar.
+- **Button**: pill button with swipe-to-adjust (lights, covers, fans, media volume, numbers).
+- **Popup**: bottom sheet that opens from a `#hash` and holds any cards.
+- **Separator**: section heading.
+
+Every card has its own visual editor. No YAML is required.
+
+## Install
+
+**HACS (custom repository)**
+1. HACS → ⋮ → *Custom repositories* → add this repo, category **Dashboard**.
+2. Install **Mobile Deck**, then hard-refresh the browser or restart the Companion app.
+
+**Manual**
+1. Copy `dist/mobile-deck.js` to `/config/www/mobile-deck.js`.
+2. Settings → Dashboards → ⋮ → Resources → add `/local/mobile-deck.js` as a **JavaScript module**.
+
+## Set up the dock
+
+1. Edit a dashboard → **Add card** → **Mobile Deck: Dock**. The new card is pre-filled with your dashboard's views.
+2. In the editor, reorder items, change icons, pick any tap action, or use **Fill from my dashboard views** / **Fill from the sidebar**.
+3. Leave edit mode. The top bar and sidebar disappear and the dock floats at the bottom.
+
+The **Menu** button on the dock opens a sheet with every sidebar panel, profile, entity search, Assist, *Edit dashboard*, reload, and a switch that brings the normal Home Assistant menus back.
+
+### How the dock behaves
+
+| Situation | Behaviour |
+| --- | --- |
+| Dashboard edit mode | Header returns, dock hides, so you can never lock yourself out of editing. |
+| `/config`, `/developer-tools`, `/profile` | Normal HA menus come back and the dock hides (configurable with *Panels that keep the normal Home Assistant menus*). |
+| Moving between views | Dock stays in place. Add the card to each view for a seamless handover. |
+| Text field focused on a phone | Dock slides away so it does not ride over the keyboard. |
+| Editor preview | Shows an inline mock of the dock instead of the real one. |
+
+**Escape hatch:** add `?mdeck=off` to the dashboard URL to disable the dock and all menu hiding.
+
+### Dock options
+
+| Option | Default | Notes |
+| --- | --- | --- |
+| `items` | `[]` | Up to 5. Each has `name`, `icon`, `tap_action`, optional `entity` (shows a dot while it is on). |
+| `labels` | `active` | `active`, `always`, or `never`. |
+| `hide_header` | `true` | Hides the dashboard top bar. |
+| `hide_sidebar` | `true` | Hides the sidebar and drawer. |
+| `show_more` / `more_icon` / `more_label` | `true` / `mdi:dots-grid` / `Menu` | The Menu button. |
+| `native_panels` | `[config, developer-tools, profile]` | Panels that keep the normal menus. |
+
+## Button
+
+```yaml
+type: custom:mobile-deck-button
+entity: light.kitchen
+name: Kitchen        # optional
+icon: mdi:ceiling-light   # optional
+show_state: true
+show_slider: true    # swipe sideways to adjust
+color: '#ffb300'     # optional active colour
+tap_action: { action: toggle }
+hold_action: { action: more-info }
+double_tap_action: { action: none }
+```
+
+Slider support: `light` (brightness), `cover` (position), `fan` (speed), `media_player` (volume), `number` / `input_number`.
+
+## Popup
+
+```yaml
+type: custom:mobile-deck-popup
+hash: '#kitchen'
+name: Kitchen
+icon: mdi:fridge
+cards:
+  - type: tile
+    entity: light.kitchen
+```
+
+Open it with a dock item or button whose tap action is **Navigate** to `#kitchen`. The popup card must be in the same view as whatever opens it. The browser back button closes it. Child cards are edited as YAML inside the popup editor.
+
+## Compatibility notes
+
+- This is a frontend plugin (a Lovelace resource), not a Python integration, so it installs from HACS under **Dashboard**.
+- Hiding the header and sidebar means styling Home Assistant's internal elements (`ha-drawer`, `wa-drawer`, `hui-root`, `.header`). The selectors follow what [kiosk-mode](https://github.com/NemesisRE/kiosk-mode) uses for current Home Assistant, but Home Assistant can rename them in any release. If a release breaks the hiding, the dock still works and `?mdeck=off` restores everything.
+- Search and Assist in the Menu sheet send Home Assistant's own keyboard shortcuts (`e` and `a`).
+- Panel names in the Menu sheet follow your language. Button labels in the sheet are English only for now.
+- The dock's frosted-glass look uses `backdrop-filter`. WebViews without it show a flat translucent bar.
+
+## License
+
+MIT
