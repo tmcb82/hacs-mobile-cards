@@ -4,6 +4,7 @@ Mobile-first dashboard cards for Home Assistant, in the spirit of Bubble Card.
 
 - **Dock**: a floating bottom menu that replaces Home Assistant's top bar and sidebar.
 - **Button**: pill button with swipe-to-adjust (lights, covers, fans, media volume, numbers).
+- **Thermostat**: compact 4×2 card with current temperature, humidity, set point, +/- buttons, mode (heat / cool / auto) and power.
 - **Popup**: bottom sheet that opens from a `#hash` and holds any cards.
 - **Separator**: section heading.
 
@@ -78,7 +79,27 @@ double_tap_action: { action: none }
 
 Both icon-circle fills are drop-downs in the editor. `state` follows the entity's colour (light colour, domain colour), and the icon switches between dark and light automatically so it stays readable on any solid fill.
 
+If you don't choose an icon, the button follows the entity's own icon (including state-based ones such as open/closed doors). In the editor the icon picker shows that icon as its placeholder.
+
 Slider support: `light` (brightness), `cover` (position), `fan` (speed), `media_player` (volume), `number` / `input_number`.
+
+## Thermostat
+
+```yaml
+type: custom:mobile-deck-thermostat
+entity: climate.living_room
+name: Living room            # optional
+humidity_entity: sensor.living_room_humidity   # optional, if the climate entity has no humidity
+modes: [heat, cool, heat_cool, auto]            # optional, default = all the thermostat supports
+step: 0.5                    # optional, default = the thermostat's own step
+```
+
+- Default size is **4 columns × 2 rows** in a sections dashboard. At that size the mode button cycles through the modes; make the card wider (about 220 px or more) and it switches to a name row plus a full Heat / Cool / Auto button bar.
+- Shows current temperature, humidity and the set temperature. The card tints while the thermostat is actively heating or cooling.
+- `+` and `-` change the set point by one step. Quick taps are combined into one request, sent 0.7 seconds after the last tap.
+- In Heat/Cool (range) mode, tap the low or high number to choose which end `+` and `-` change.
+- The power button turns it off, and back on in the last mode it used.
+- Hold the temperature to open the full Home Assistant controls.
 
 ## Popup
 
