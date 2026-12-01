@@ -1,5 +1,5 @@
 /*!
- * Mobile Deck v0.1.0 — mobile-first dashboard cards for Home Assistant
+ * Mobile Deck v0.2.0 — mobile-first dashboard cards for Home Assistant
  * Cards: dock (floating bottom menu), button, popup, separator. Each has a visual editor.
  * MIT License
  */
@@ -7,7 +7,7 @@
   'use strict';
   if (window.__mobileDeck) return;
   window.__mobileDeck = true;
-  const VERSION = '0.1.0';
+  const VERSION = '0.2.0';
 
   /* ------------------------------------------------------------------ *
    * Helpers
@@ -167,12 +167,12 @@
     return null;
   }
 
-  function sidebarPanels(hass) {
+  function sidebarPanels(hass, includeHidden = false) {
     if (!hass) return [];
     const hidden = jparse(localStorage.getItem('sidebarHiddenPanels'), []);
     const order = jparse(localStorage.getItem('sidebarPanelOrder'), []);
     const out = Object.values(hass.panels || {})
-      .filter((p) => p.title && (!p.require_admin || hass.user?.is_admin) && !hidden.includes(p.url_path))
+      .filter((p) => p.title && (!p.require_admin || hass.user?.is_admin) && (includeHidden || !hidden.includes(p.url_path)))
       .map((p) => ({ url: p.url_path, icon: p.icon || 'mdi:view-dashboard', title: hass.localize?.(`panel.${p.title}`) || p.title }));
     const rank = (u) => (u === hass.defaultPanel ? -1 : order.indexOf(u) < 0 ? 999 : order.indexOf(u));
     return out.sort((a, b) => rank(a.url) - rank(b.url) || a.title.localeCompare(b.title));
@@ -408,25 +408,38 @@ ha-icon{--mdc-icon-size:24px}
     }
 
     _renderSheet() {
-      const h = this.hass, user = h?.user;
+      const h = this.hass, user = h?.user, c = this.cfg;
       const name = user?.name || 'Home';
       const initials = name.trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '?';
       const cur = Chrome.panel();
-      const quick = [
-        ['search', 'mdi:magnify', 'Search'],
-        ['assist', 'mdi:forum-outline', 'Assist'],
-        ...(user?.is_admin && Chrome.huiRoot() ? [['edit', 'mdi:pencil-outline', 'Edit dashboard']] : []),
-        ['reload', 'mdi:refresh', 'Reload'],
-      ];
+      const defs = {
+        search: ['mdi:magnify', 'Search'], assist: ['mdi:forum-outline', 'Assist'],
+        edit: ['mdi:pencil-outline', 'Edit dashboard'], reload: ['mdi:refresh', 'Reload'],
+      };
+      const quick = (c.menu_shortcuts || [])
+        .filter((k) => defs[k] && (k !== 'edit' || (user?.is_admin && Chrome.huiRoot())))
+        .map((k) => [k, ...defs[k]]);
+      let panels = sidebarPanels(h);
+      if (c.menu_panels?.length) {
+        const byUrl = new Map(sidebarPanels(h, true).map((p) => [p.url, p]));
+        panels = c.menu_panels.map((u) => byUrl.get(u)).filter(Boolean);
+      }
       this.sheet.innerHTML =
         '<div class="grab"></div>' +
-        `<div class="top"><button class="who" data-act="profile"><span class="av">${esc(initials)}</span><span><b>${esc(name)}</b><small>Profile</small></span></button>` +
+        '<div class="top">' +
+        (c.menu_profile
+          ? `<button class="who" data-act="profile"><span class="av">${esc(initials)}</span><span><b>${esc(name)}</b><small>Profile</small></span></button>`
+          : '<span></span>') +
         '<button class="x" data-act="close" aria-label="Close"><ha-icon icon="mdi:close"></ha-icon></button></div>' +
-        `<div class="quick">${quick.map(([k, i, t]) => `<button class="pill" data-act="${k}"><ha-icon icon="${i}"></ha-icon>${t}</button>`).join('')}</div>` +
-        `<div class="grid">${sidebarPanels(h).map((p) =>
-          `<button class="tile${p.url === cur ? ' cur' : ''}" data-act="panel" data-path="${esc(p.url)}"><ha-icon icon="${esc(p.icon)}"></ha-icon><span>${esc(p.title)}</span></button>`
-        ).join('')}</div>` +
-        `<button class="row" data-act="native" aria-pressed="${Chrome.isNative()}"><ha-icon icon="mdi:page-layout-header-footer"></ha-icon><span>Show Home Assistant menus</span><i class="sw"></i></button>`;
+        (quick.length ? `<div class="quick">${quick.map(([k, i, t]) => `<button class="pill" data-act="${k}"><ha-icon icon="${i}"></ha-icon>${t}</button>`).join('')}</div>` : '') +
+        (c.menu_show_panels && panels.length
+          ? `<div class="grid">${panels.map((p) =>
+              `<button class="tile${p.url === cur ? ' cur' : ''}" data-act="panel" data-path="${esc(p.url)}"><ha-icon icon="${esc(p.icon)}"></ha-icon><span>${esc(p.title)}</span></button>`
+            ).join('')}</div>`
+          : '') +
+        (c.menu_native_toggle
+          ? `<button class="row" data-act="native" aria-pressed="${Chrome.isNative()}"><ha-icon icon="mdi:page-layout-header-footer"></ha-icon><span>Show Home Assistant menus</span><i class="sw"></i></button>`
+          : '');
     }
 
     _click(e) {
@@ -466,6 +479,7 @@ ha-icon{--mdc-icon-size:24px}
   const normalizeDock = (c) => ({
     labels: 'active', show_more: true, more_icon: 'mdi:dots-grid', more_label: 'Menu',
     hide_header: true, hide_sidebar: true,
+    menu_show_panels: true, menu_shortcuts: ['search', 'assist', 'edit', 'reload'], menu_profile: true, menu_native_toggle: true,
     ...c,
     items: (Array.isArray(c.items) ? c.items : []).slice(0, 5).map((i) => ({ name: '', ...i })),
   });
@@ -943,6 +957,8 @@ h2{flex:1;margin:0;font-size:18px;font-weight:600;overflow:hidden;text-overflow:
     labels: 'Item labels', hide_header: 'Hide the top bar', hide_sidebar: 'Hide the sidebar',
     show_more: 'Show the Menu button', more_icon: 'Menu button icon', more_label: 'Menu button label',
     native_panels: 'Panels that keep the normal Home Assistant menus',
+    menu_show_panels: 'Show the panel grid', menu_panels: 'Panels to show (leave empty for all)',
+    menu_shortcuts: 'Shortcuts to show', menu_profile: 'Show profile', menu_native_toggle: 'Show the "Show Home Assistant menus" switch',
   };
 
   const EDITOR_CSS = `
@@ -1048,21 +1064,34 @@ summary .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space
     { name: 'entity', selector: { entity: {} } },
   ];
   const ITEM_LABELS = { ...LABELS, entity: 'Show a dot while this entity is on (optional)', tap_action: 'When tapped' };
-  const DOCK_SCHEMA = [
-    { name: 'labels', selector: { select: { mode: 'dropdown', options: [
-      { value: 'active', label: 'Only on the active item' }, { value: 'always', label: 'Always' }, { value: 'never', label: 'Never (icons only)' }] } } },
-    { type: 'grid', name: '', schema: [{ name: 'hide_header', selector: { boolean: {} } }, { name: 'hide_sidebar', selector: { boolean: {} } }] },
-    { type: 'grid', name: '', schema: [{ name: 'show_more', selector: { boolean: {} } }, { name: 'more_icon', selector: { icon: {} } }] },
-    { name: 'native_panels', selector: { text: { multiple: true } } },
-  ];
+  const dockSchema = (hass) => {
+    const panelOptions = sidebarPanels(hass, true).map((p) => ({ value: p.url, label: p.title }));
+    return [
+      { name: 'labels', selector: { select: { mode: 'dropdown', options: [
+        { value: 'active', label: 'Only on the active item' }, { value: 'always', label: 'Always' }, { value: 'never', label: 'Never (icons only)' }] } } },
+      { type: 'grid', name: '', schema: [{ name: 'hide_header', selector: { boolean: {} } }, { name: 'hide_sidebar', selector: { boolean: {} } }] },
+      { type: 'grid', name: '', schema: [{ name: 'show_more', selector: { boolean: {} } }, { name: 'more_icon', selector: { icon: {} } }] },
+      { type: 'expandable', name: '', title: 'Menu button contents', schema: [
+        { type: 'grid', name: '', schema: [{ name: 'menu_profile', selector: { boolean: {} } }, { name: 'menu_native_toggle', selector: { boolean: {} } }] },
+        { name: 'menu_shortcuts', selector: { select: { multiple: true, mode: 'list', options: [
+          { value: 'search', label: 'Search' }, { value: 'assist', label: 'Assist' }, { value: 'edit', label: 'Edit dashboard' }, { value: 'reload', label: 'Reload' }] } } },
+        { name: 'menu_show_panels', selector: { boolean: {} } },
+        { name: 'menu_panels', selector: { select: { multiple: true, mode: 'list', options: panelOptions } } },
+      ] },
+      { name: 'native_panels', selector: { text: { multiple: true } } },
+    ];
+  };
 
   class DockEditor extends DeckEditor {
     _draw() {
       const w = this._shell();
       this._open = this._open || new Set();
       const c = this._config;
-      const data = { labels: 'active', hide_header: true, hide_sidebar: true, show_more: true, more_icon: 'mdi:dots-grid', native_panels: DEFAULT_NATIVE, ...c };
-      w.append(this._form(DOCK_SCHEMA, data, (v) => this._emit(clean({ ...v, items: this._config.items }))));
+      const data = {
+        labels: 'active', hide_header: true, hide_sidebar: true, show_more: true, more_icon: 'mdi:dots-grid', native_panels: DEFAULT_NATIVE,
+        menu_show_panels: true, menu_shortcuts: ['search', 'assist', 'edit', 'reload'], menu_profile: true, menu_native_toggle: true, ...c,
+      };
+      w.append(this._form(dockSchema(this._hass), data, (v) => this._emit(clean({ ...v, items: this._config.items }))));
 
       const h = document.createElement('div');
       h.className = 'h'; h.textContent = 'Items (up to 5)';
@@ -1096,7 +1125,7 @@ summary .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space
       w.append(acts);
       const n = document.createElement('p');
       n.className = 'note';
-      n.textContent = 'The Menu button opens a sheet with every sidebar panel, search, Assist and a switch to bring the normal Home Assistant menus back. The dock stays on every dashboard once it has loaded. Add this card to each view for a seamless handover. Add ?mdeck=off to the URL to disable everything.';
+      n.textContent = 'Under Menu button contents you choose which panels, shortcuts, profile chip and menu switch appear in the Menu sheet. The dock stays on every dashboard once it has loaded. Add this card to each view for a seamless handover. Add ?mdeck=off to the URL to disable everything.';
       w.append(n);
     }
 
