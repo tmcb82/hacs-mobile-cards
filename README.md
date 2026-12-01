@@ -69,10 +69,14 @@ icon: mdi:ceiling-light   # optional
 show_state: true
 show_slider: true    # swipe sideways to adjust
 color: '#ffb300'     # optional active colour
+icon_bg_inactive: default   # icon circle fill when off: default | none | state | primary | accent | red | blue | amber | ...
+icon_bg_active: amber       # icon circle fill when on (same choices)
 tap_action: { action: toggle }
 hold_action: { action: more-info }
 double_tap_action: { action: none }
 ```
+
+Both icon-circle fills are drop-downs in the editor. `state` follows the entity's colour (light colour, domain colour), and the icon switches between dark and light automatically so it stays readable on any solid fill.
 
 Slider support: `light` (brightness), `cover` (position), `fan` (speed), `media_player` (volume), `number` / `input_number`.
 
