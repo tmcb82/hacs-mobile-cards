@@ -21,6 +21,9 @@ views:
               action: navigate
               navigation_path: '#blinds'   # opens the popup below
 
+          - type: custom:mobile-deck-thermostat   # 4 columns x 2 rows by default
+            entity: climate.living_room
+
           # Popup: invisible until something navigates to #blinds
           - type: custom:mobile-deck-popup
             hash: '#blinds'
