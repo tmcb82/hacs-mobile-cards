@@ -4,7 +4,7 @@ Mobile-first dashboard cards for Home Assistant, in the spirit of Bubble Card.
 
 - **Dock**: a floating bottom menu that replaces Home Assistant's top bar and sidebar.
 - **Button**: pill button with swipe-to-adjust (lights, covers, fans, media volume, numbers).
-- **Thermostat**: compact 4×2 card with current temperature, humidity, set point, +/- buttons, mode (heat / cool / auto) and power.
+- **Thermostat**: full-width single-row card (12×1) with current temperature, humidity, set point, +/- buttons, mode (heat / cool / auto) and power.
 - **Popup**: bottom sheet that opens from a `#hash` and holds any cards.
 - **Separator**: section heading.
 
@@ -94,12 +94,13 @@ modes: [heat, cool, heat_cool, auto]            # optional, default = all the th
 step: 0.5                    # optional, default = the thermostat's own step
 ```
 
-- Default size is **4 columns × 2 rows** in a sections dashboard. At that size the mode button cycles through the modes; make the card wider (about 220 px or more) and it switches to a name row plus a full Heat / Cool / Auto button bar.
-- Shows current temperature, humidity and the set temperature. The card tints while the thermostat is actively heating or cooling.
+- One full-width row: **12 columns × 1 row** in a sections dashboard. Left to right: name and humidity over the current temperature, then `-` set point `+`, then the mode and power buttons. The mode button cycles through the modes; on wide screens (about 480 px and up) it becomes a Heat / Cool / Auto button bar.
+- Shows name, humidity, current temperature and the set temperature. The card tints while the thermostat is actively heating or cooling.
 - `+` and `-` change the set point by one step. Quick taps are combined into one request, sent 0.7 seconds after the last tap.
 - In Heat/Cool (range) mode, tap the low or high number to choose which end `+` and `-` change.
 - The power button turns it off, and back on in the last mode it used.
-- Hold the temperature to open the full Home Assistant controls.
+- Hold the name or temperature to open the full Home Assistant controls.
+- If a service call fails (for example the thermostat rejects a mode), a Home Assistant notification shows the error instead of failing silently.
 
 ## Popup
 
