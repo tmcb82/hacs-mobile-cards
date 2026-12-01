@@ -41,7 +41,7 @@ The **Menu** button on the dock opens a sheet with every sidebar panel, profile,
 
 ### Choosing what appears in the Menu button
 
-In the dock editor, open **Menu button contents** and tick the panels and shortcuts you want. Panels you pick appear even if you hid them in the normal sidebar. If you hide both the switch and the Settings panel, you can still get the normal menus back with `?mdeck=off`.
+In the dock editor, open **Menu button contents** to choose shortcuts, the profile chip and the menu switch. Below it, **Panels in the Menu button** lets you pick panels and put them in your own order with the up/down arrows (use *Add a panel…* to add more, *Reset to all* to go back to the sidebar order). Panels you pick appear even if you hid them in the normal sidebar. If you hide both the switch and the Settings panel, you can still get the normal menus back with `?mdeck=off`.
 
 ### Dock options
 
@@ -53,7 +53,7 @@ In the dock editor, open **Menu button contents** and tick the panels and shortc
 | `hide_sidebar` | `true` | Hides the sidebar and drawer. |
 | `show_more` / `more_icon` / `more_label` | `true` / `mdi:dots-grid` / `Menu` | The Menu button. |
 | `native_panels` | `[config, developer-tools, profile]` | Panels that keep the normal menus. |
-| `menu_panels` | all | List of panel URLs to show in the Menu sheet, in that order (e.g. `[lovelace, map, energy]`). Empty means every sidebar panel. |
+| `menu_panels` | all | Panel URLs to show in the Menu sheet, in exactly this order (e.g. `[lovelace, map, energy]`). Omit it to show every sidebar panel in sidebar order. |
 | `menu_show_panels` | `true` | `false` hides the panel grid entirely. |
 | `menu_shortcuts` | `[search, assist, edit, reload]` | Pick any subset; `[]` hides the shortcut row. |
 | `menu_profile` | `true` | Profile chip at the top of the sheet. |
