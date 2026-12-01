@@ -1,5 +1,5 @@
 /*!
- * Mobile Deck v0.4.0 — mobile-first dashboard cards for Home Assistant
+ * Mobile Deck v0.5.0 — mobile-first dashboard cards for Home Assistant
  * Cards: dock (floating bottom menu), button, thermostat, popup, separator. Each has a visual editor.
  * MIT License
  */
@@ -7,7 +7,7 @@
   'use strict';
   if (window.__mobileDeck) return;
   window.__mobileDeck = true;
-  const VERSION = '0.4.0';
+  const VERSION = '0.5.0';
 
   /* ------------------------------------------------------------------ *
    * Helpers
@@ -66,6 +66,14 @@
     window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace } }));
   }
 
+  function report(err) {
+    console.warn('[mobile-deck]', err);
+    try { fire(eventTarget(), 'hass-notification', { message: `Mobile Deck: ${err?.message || err}` }); } catch { /* ignore */ }
+  }
+  function callSvc(hass, domain, service, data, target) {
+    try { return Promise.resolve(hass.callService(domain, service, data, target)).catch(report); } catch (e) { report(e); return undefined; }
+  }
+
   const eventTarget = () => haEl()?.shadowRoot?.querySelector('home-assistant-main') || haEl() || document.body;
 
   function sendKey(key) {
@@ -75,11 +83,11 @@
   function toggleEntity(hass, id) {
     const d = domainOf(id);
     const s = hass.states[id]?.state;
-    if (d === 'lock') return hass.callService('lock', s === 'locked' ? 'unlock' : 'lock', { entity_id: id });
-    if (d === 'cover') return hass.callService('cover', ['closed', 'closing'].includes(s) ? 'open_cover' : 'close_cover', { entity_id: id });
-    if (d === 'button' || d === 'input_button') return hass.callService(d, 'press', { entity_id: id });
-    if (d === 'scene' || d === 'script') return hass.callService(d, 'turn_on', { entity_id: id });
-    return hass.callService('homeassistant', 'toggle', { entity_id: id });
+    if (d === 'lock') return callSvc(hass, 'lock', s === 'locked' ? 'unlock' : 'lock', { entity_id: id });
+    if (d === 'cover') return callSvc(hass, 'cover', ['closed', 'closing'].includes(s) ? 'open_cover' : 'close_cover', { entity_id: id });
+    if (d === 'button' || d === 'input_button') return callSvc(hass, d, 'press', { entity_id: id });
+    if (d === 'scene' || d === 'script') return callSvc(hass, d, 'turn_on', { entity_id: id });
+    return callSvc(hass, 'homeassistant', 'toggle', { entity_id: id });
   }
 
   function runAction(hass, cfg, entityId) {
@@ -99,7 +107,7 @@
         const svc = cfg.perform_action || cfg.service;
         if (!svc || !hass) return;
         const [d, s] = svc.split('.');
-        return hass.callService(d, s, { ...(cfg.data || cfg.service_data || {}) }, cfg.target);
+        return callSvc(hass, d, s, { ...(cfg.data || cfg.service_data || {}) }, cfg.target);
       }
       case 'fire-dom-event': return fire(eventTarget(), 'll-custom', cfg);
       case 'assist': return sendKey('a');
@@ -177,7 +185,7 @@
   function sliderSpec(h, st) {
     if (!h || !st || ['unavailable', 'unknown'].includes(st.state)) return null;
     const id = st.entity_id, d = domainOf(id), a = st.attributes;
-    const call = (dom, svc, data) => h.callService(dom, svc, { entity_id: id, ...data });
+    const call = (dom, svc, data) => callSvc(h, dom, svc, { entity_id: id, ...data });
     if (d === 'light' && (a.brightness != null || (a.supported_color_modes || []).some((m) => m !== 'onoff'))) {
       return {
         pct: st.state === 'on' ? Math.round((a.brightness ?? 255) / 2.55) : 0,
@@ -309,7 +317,7 @@
   const DOCK_CSS = `
 :host{font-family:var(--primary-font-family,Roboto,system-ui,sans-serif)}
 *{box-sizing:border-box}
-button{appearance:none;border:0;background:none;color:inherit;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button{appearance:none;border:0;background:none;color:inherit;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 ha-icon{--mdc-icon-size:24px}
 .layer{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;pointer-events:none;z-index:5;
   padding:0 12px calc(12px + env(safe-area-inset-bottom,0px));transition:transform .38s cubic-bezier(.2,.9,.3,1.05),opacity .2s}
@@ -322,7 +330,8 @@ ha-icon{--mdc-icon-size:24px}
   box-shadow:0 12px 32px rgba(0,0,0,.28),0 2px 6px rgba(0,0,0,.18)}
 .item{position:relative;display:flex;align-items:center;justify-content:center;height:48px;min-width:48px;padding:0 12px;border-radius:26px;
   color:var(--secondary-text-color);transition:background .25s,color .25s,padding .3s,transform .15s}
-.item:active{transform:scale(.93)}
+.item:active ha-icon{transform:scale(.85)}
+.item ha-icon{transition:transform .12s}
 .item:focus-visible{outline:2px solid var(--primary-color);outline-offset:1px}
 .lb{max-width:0;opacity:0;overflow:hidden;white-space:nowrap;font-size:13px;font-weight:600;
   transition:max-width .38s cubic-bezier(.3,1.25,.4,1),opacity .2s,margin .3s}
@@ -637,8 +646,9 @@ ha-icon{--mdc-icon-size:24px}
 :host{display:block}
 ha-card{position:relative;display:flex;align-items:center;gap:12px;height:56px;padding:0 18px 0 8px;overflow:hidden;cursor:pointer;
   border-radius:var(--mdeck-radius,28px);user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;
-  touch-action:pan-y;transition:transform .18s;box-sizing:border-box}
-ha-card:active{transform:scale(.985)}
+  touch-action:pan-y;box-sizing:border-box}
+ha-card:active .ic{transform:scale(.9)}
+.ic{transition:transform .12s,color .3s}
 ha-card:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
 .fill{position:absolute;inset:0 auto 0 0;width:0;background:var(--acc);opacity:.22;transition:width .35s cubic-bezier(.2,.8,.2,1);pointer-events:none}
 .drag .fill{transition:none}
@@ -709,7 +719,7 @@ ha-card:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
       this._ic.style.backgroundColor = bg ?? '';
       this._ic.style.color = bg && bg !== 'transparent' ? contrastIcon(this._ic, choice) : '';
       this._card.classList.toggle('na', st?.state === 'unavailable');
-      this._card.style.touchAction = this._spec ? 'pan-y' : 'auto';
+      this._card.style.touchAction = this._spec ? 'pan-y' : 'manipulation';
       this._fill.style.width = `${pct}%`;
       this._nm.textContent = c.name ?? st?.attributes.friendly_name ?? c.entity ?? 'Choose an entity';
 
@@ -801,7 +811,7 @@ ha-card:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
   }
 
   /* ------------------------------------------------------------------ *
-   * Card: thermostat (4 columns x 2 rows in the sections grid)
+   * Card: thermostat (12 columns x 1 row in the sections grid)
    * ------------------------------------------------------------------ */
   const CLIMATE_MODES = {
     heat: { icon: 'mdi:fire', label: 'Heat', color: 'var(--state-climate-heat-color, #ff8100)' },
@@ -813,46 +823,43 @@ ha-card:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
 :host{display:block;height:100%}
 *{box-sizing:border-box}
 button{appearance:none;border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent;
-  display:grid;place-items:center;transition:transform .12s,opacity .2s}
-button:active{transform:scale(.9)}
+  touch-action:manipulation;display:grid;place-items:center}
+button:active{opacity:.7}
+button:active ha-icon{transform:scale(.82)}
+ha-icon{--mdc-icon-size:20px;transition:transform .12s}
 button[disabled]{opacity:.35;pointer-events:none}
-ha-icon{--mdc-icon-size:18px}
-ha-card{position:relative;height:100%;min-height:112px;padding:8px;display:grid;grid-template-columns:1fr 1fr;
-  grid-template-rows:26px minmax(0,1fr) 30px;gap:4px;overflow:hidden;container-type:inline-size;
-  border-radius:var(--ha-card-border-radius,var(--mdeck-radius,20px));user-select:none;-webkit-user-select:none}
+ha-card{position:relative;height:100%;min-height:56px;padding:0 10px;display:grid;grid-template-columns:minmax(0,1fr) auto auto;
+  align-items:center;column-gap:8px;overflow:hidden;container-type:inline-size;
+  border-radius:var(--ha-card-border-radius,var(--mdeck-radius,28px));user-select:none;-webkit-user-select:none}
 .fill{position:absolute;inset:0;background:var(--acc);opacity:.08;transition:opacity .4s;pointer-events:none}
 .act .fill{opacity:.2}.off .fill{opacity:0}
-.top{position:relative;grid-column:1/3;display:flex;align-items:center;justify-content:space-between}
-.modebtn,.pwr{width:26px;height:26px;border-radius:50%;background:var(--secondary-background-color);color:var(--acc)}
+.info{position:relative;min-width:0;display:flex;flex-direction:column;justify-content:center;line-height:1.1;padding-left:6px}
+.l1{display:flex;align-items:center;gap:6px;min-width:0;font-size:11px;color:var(--secondary-text-color)}
+.name{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hum{flex:none;display:flex;align-items:center}.hum:empty{display:none}
+.hum ha-icon{--mdc-icon-size:13px;margin-right:-1px}
+.l2{display:flex;align-items:baseline;gap:2px;color:var(--primary-text-color)}
+.n{font-size:26px;font-weight:300;letter-spacing:-.5px;line-height:1.05}
+.u{font-size:11px;color:var(--secondary-text-color)}
+.step{position:relative;display:flex;align-items:center;gap:2px}
+.step>button,.modebtn,.pwr{width:38px;height:38px;border-radius:50%;background:var(--secondary-background-color)}
+.set{min-width:46px;display:flex;justify-content:center;align-items:baseline;gap:3px;font-weight:600;font-size:16px;color:var(--primary-text-color)}
+.set .e{display:inline;width:auto;height:auto;border-radius:6px;opacity:.5;font-size:15px;padding:4px 3px;background:none}
+.set .e.sel{opacity:1;color:var(--acc)}
+.ctl{position:relative;display:flex;align-items:center;gap:6px}
+.modebtn{color:var(--acc)}
 .pwr{color:var(--secondary-text-color)}.pwr.on{color:var(--text-primary-color,#fff);background:var(--acc)}
-.name{display:none;flex:1;min-width:0;padding:0 8px;font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cur{position:relative;grid-column:1/3;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;line-height:1}
-.t{display:flex;align-items:flex-start;gap:1px;color:var(--primary-text-color)}
-.n{font-size:24px;font-weight:300;letter-spacing:-.5px}
-@supports (font-size:1cqi){.n{font-size:clamp(22px,22cqi,44px)}}
-.u{font-size:11px;margin-top:2px;color:var(--secondary-text-color)}
-.hum{display:flex;align-items:center;margin-top:2px;font-size:11px;color:var(--secondary-text-color)}
-.hum ha-icon{--mdc-icon-size:14px;margin-right:-1px}.hum:empty{display:none}
-.step{position:relative;grid-column:1/3;display:grid;grid-template-columns:30px 1fr 30px;align-items:center}
-.step>button{width:30px;height:30px;border-radius:50%;background:var(--secondary-background-color)}
-.set{display:flex;justify-content:center;align-items:baseline;gap:4px;font-weight:600;font-size:16px;color:var(--primary-text-color)}
-.set .e{display:inline;opacity:.5;font-size:15px;padding:2px}.set .e.sel{opacity:1;color:var(--acc)}
-.seg{display:none;position:relative;grid-column:1/3;gap:4px}
-.seg button{flex:1;grid-auto-flow:column;gap:4px;border-radius:16px;font-size:12px;font-weight:600;color:var(--secondary-text-color);
-  background:var(--secondary-background-color)}
+.seg{display:none;gap:2px;padding:2px;border-radius:22px;background:var(--secondary-background-color)}
+.seg button{width:36px;height:34px;border-radius:17px;color:var(--secondary-text-color);background:none}
 .seg button.on{background:var(--acc);color:var(--text-primary-color,#fff)}
-.seg ha-icon{--mdc-icon-size:16px}
 .na{opacity:.6}
-@container (min-width:220px){
-  ha-card{grid-template-columns:1fr auto;column-gap:12px;grid-template-rows:26px minmax(0,1fr) 32px}
-  .modebtn{display:none}.name{display:block;padding-left:2px}
-  .cur{grid-column:1;grid-row:2;align-items:flex-start}
-  .step{grid-column:2;grid-row:2;width:148px;align-self:center}
-  .seg{display:flex;grid-row:3}
-}
+@container (max-width:340px){.name{display:none}}
+@container (min-width:480px){.modebtn{display:none}.seg{display:flex}}
 @media (prefers-reduced-motion:reduce){*{transition:none !important}}
 `;
   const fmtNum = (v, h) => (Number.isFinite(v) ? v.toLocaleString(h?.locale?.language || undefined, { maximumFractionDigits: 1 }) : '--');
+  const setText = (el, t) => { if (el.textContent !== t) el.textContent = t; };
+  const setHtml = (el, html) => { if (el._html !== html) { el._html = html; el.innerHTML = html; } }; // never rebuild a node under a finger
 
   class MobileDeckThermostat extends HTMLElement {
     static getConfigElement() { return document.createElement('mobile-deck-thermostat-editor'); }
@@ -865,28 +872,29 @@ ha-card{position:relative;height:100%;min-height:112px;padding:8px;display:grid;
       this._update();
     }
     set hass(h) { this._h = h; this._update(); }
-    getCardSize() { return 2; }
-    getGridOptions() { return { columns: 4, rows: 2, min_columns: 4, min_rows: 2 }; }
+    getCardSize() { return 1; }
+    getGridOptions() { return { columns: 12, rows: 1, min_columns: 12, min_rows: 1 }; }
 
     _build() {
       const r = this.shadowRoot;
       r.innerHTML =
         `<style>${THERMO_CSS}</style><ha-card><div class="fill"></div>` +
-        '<div class="top"><button class="modebtn" data-a="cycle" aria-label="Change mode"><ha-icon icon="mdi:thermostat"></ha-icon></button>' +
-        '<span class="name"></span><button class="pwr" data-a="power" aria-label="Power"><ha-icon icon="mdi:power"></ha-icon></button></div>' +
-        '<div class="cur"><div class="t"><span class="n">--</span><span class="u"></span></div><div class="hum"></div></div>' +
+        '<div class="info"><div class="l1"><span class="name"></span><span class="hum"></span></div>' +
+        '<div class="l2"><span class="n">--</span><span class="u"></span></div></div>' +
         '<div class="step"><button data-a="dec" aria-label="Lower"><ha-icon icon="mdi:minus"></ha-icon></button><div class="set"></div>' +
-        '<button data-a="inc" aria-label="Raise"><ha-icon icon="mdi:plus"></ha-icon></button></div><div class="seg"></div></ha-card>';
+        '<button data-a="inc" aria-label="Raise"><ha-icon icon="mdi:plus"></ha-icon></button></div>' +
+        '<div class="ctl"><div class="seg"></div><button class="modebtn" data-a="cycle" aria-label="Change mode"><ha-icon icon="mdi:thermostat"></ha-icon></button>' +
+        '<button class="pwr" data-a="power" aria-label="Power"><ha-icon icon="mdi:power"></ha-icon></button></div></ha-card>';
       const q = (x) => r.querySelector(x);
       this._el = { card: q('ha-card'), name: q('.name'), n: q('.n'), u: q('.u'), hum: q('.hum'), set: q('.set'), seg: q('.seg'),
         modebtn: q('.modebtn'), pwr: q('.pwr'), dec: q('[data-a=dec]'), inc: q('[data-a=inc]') };
       this._segKey = null;
       this._el.card.addEventListener('click', (e) => this._click(e));
-      const cur = q('.cur');
+      const info = q('.info');
       let t = null;
-      cur.addEventListener('pointerdown', () => { t = setTimeout(() => { buzz(); runAction(this._h, { action: 'more-info' }, this._c.entity); }, 500); });
-      ['pointerup', 'pointercancel', 'pointerleave', 'pointermove'].forEach((ev) => cur.addEventListener(ev, () => clearTimeout(t)));
-      cur.addEventListener('contextmenu', (e) => e.preventDefault());
+      info.addEventListener('pointerdown', () => { t = setTimeout(() => { buzz(); runAction(this._h, { action: 'more-info' }, this._c.entity); }, 500); });
+      ['pointerup', 'pointercancel', 'pointerleave', 'pointermove'].forEach((ev) => info.addEventListener(ev, () => clearTimeout(t)));
+      info.addEventListener('contextmenu', (e) => e.preventDefault());
     }
 
     _st() { return this._c?.entity ? this._h?.states[this._c.entity] : null; }
@@ -904,9 +912,9 @@ ha-card{position:relative;height:100%;min-height:112px;padding:8px;display:grid;
       if (!this._c || !this._el) return;
       const h = this._h, st = this._st(), e = this._el;
       if (!st) {
-        e.name.textContent = this._c.name ?? '';
-        e.n.textContent = '--'; e.u.textContent = ''; e.set.textContent = '';
-        e.hum.textContent = this._c.entity ? 'Not found' : 'Choose a climate entity';
+        setText(e.name, this._c.name ?? '');
+        setText(e.n, '--'); setText(e.u, '');
+        setHtml(e.set, ''); setText(e.hum, this._c.entity ? 'Not found' : 'Choose a climate entity');
         [e.dec, e.inc, e.pwr, e.modebtn].forEach((b) => { b.disabled = true; });
         return;
       }
@@ -919,11 +927,11 @@ ha-card{position:relative;height:100%;min-height:112px;padding:8px;display:grid;
       e.card.classList.toggle('off', off || na);
       e.card.classList.toggle('na', na);
 
-      e.name.textContent = this._c.name ?? a.friendly_name ?? this._c.entity;
-      e.n.textContent = fmtNum(a.current_temperature, h);
-      e.u.textContent = h?.config?.unit_system?.temperature || '°';
+      setText(e.name, this._c.name ?? a.friendly_name ?? this._c.entity);
+      setText(e.n, fmtNum(a.current_temperature, h));
+      setText(e.u, h?.config?.unit_system?.temperature || '°');
       const hs = this._c.humidity_entity ? parseFloat(h?.states[this._c.humidity_entity]?.state) : a.current_humidity;
-      e.hum.innerHTML = Number.isFinite(hs) ? `<ha-icon icon="mdi:water-percent"></ha-icon>${Math.round(hs)}%` : '';
+      setHtml(e.hum, Number.isFinite(hs) ? `<ha-icon icon="mdi:water-percent"></ha-icon>${Math.round(hs)}%` : '');
 
       // modes
       const base = this._c.modes?.length ? this._c.modes : ['heat', 'cool', 'heat_cool', 'auto'];
@@ -932,7 +940,7 @@ ha-card{position:relative;height:100%;min-height:112px;padding:8px;display:grid;
       if (key !== this._segKey) {
         this._segKey = key;
         e.seg.innerHTML = this._allowed.map((x) =>
-          `<button data-a="mode" data-m="${x}"><ha-icon icon="${CLIMATE_MODES[x].icon}"></ha-icon><span>${CLIMATE_MODES[x].label}</span></button>`).join('');
+          `<button data-a="mode" data-m="${x}" aria-label="${CLIMATE_MODES[x].label}" title="${CLIMATE_MODES[x].label}"><ha-icon icon="${CLIMATE_MODES[x].icon}"></ha-icon></button>`).join('');
       }
       e.seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.m === state));
       const shown = CLIMATE_MODES[state] ? state : CLIMATE_MODES[this._last] ? this._last : this._allowed[0];
@@ -943,12 +951,11 @@ ha-card{position:relative;height:100%;min-height:112px;padding:8px;display:grid;
 
       // set point(s)
       const v = this._vals(st), range = this._range(st);
-      const has = range ? Number.isFinite(v.low) && Number.isFinite(v.high) : Number.isFinite(v.temp);
-      if (range && has) {
-        e.set.innerHTML = ['low', 'high'].map((k) =>
-          `<button class="e${this._edge === k ? ' sel' : ''}" data-a="edge" data-e="${k}">${fmtNum(v[k], h)}</button>`).join('<span>–</span>');
-      } else e.set.textContent = has ? `${fmtNum(v.temp, h)}°` : '--';
-      e.dec.disabled = e.inc.disabled = off || na || !has;
+      if (range) {
+        setHtml(e.set, ['low', 'high'].map((k) =>
+          `<button class="e${this._edge === k ? ' sel' : ''}" data-a="edge" data-e="${k}">${fmtNum(v[k], h)}</button>`).join('<span>–</span>'));
+      } else setHtml(e.set, Number.isFinite(v.temp) ? `${fmtNum(v.temp, h)}°` : '--');
+      e.dec.disabled = e.inc.disabled = off || na;
     }
 
     _click(ev) {
@@ -966,7 +973,7 @@ ha-card{position:relative;height:100%;min-height:112px;padding:8px;display:grid;
       }
     }
 
-    _call(service, data) { return this._h?.callService('climate', service, { entity_id: this._c.entity, ...data }); }
+    _call(service, data) { return callSvc(this._h, 'climate', service, { entity_id: this._c.entity, ...data }); }
     _setMode(m) { if (m) this._call('set_hvac_mode', { hvac_mode: m }); }
     _cycle() {
       const st = this._st(); if (!st || !this._allowed.length) return;
@@ -1043,7 +1050,7 @@ ha-icon{--mdc-icon-size:22px;color:var(--secondary-text-color)}.l{flex:1;height:
 .row{display:flex;align-items:center;gap:10px;padding:4px 4px 10px}
 .row ha-icon{--mdc-icon-size:24px;color:var(--secondary-text-color)}
 h2{flex:1;margin:0;font-size:18px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.x{appearance:none;border:0;color:inherit;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;cursor:pointer;
+.x{appearance:none;border:0;touch-action:manipulation;color:inherit;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;cursor:pointer;
   background:rgba(var(--rgb-primary-text-color,255,255,255),.08)}
 .body{display:flex;flex-direction:column;gap:12px;overflow-y:auto;overscroll-behavior:contain;padding:4px 12px calc(20px + env(safe-area-inset-bottom,0px))}
 @media (prefers-reduced-motion:reduce){*{transition:none !important}}
@@ -1354,7 +1361,7 @@ select{flex:1;min-width:0;padding:8px;border-radius:8px;border:1px solid var(--d
       w.append(this._form(schema, this._config, (v) => this._emit(clean(v))));
       const n = document.createElement('p');
       n.className = 'note';
-      n.textContent = 'Sized 4 columns by 2 rows by default (resize it in the card layout options). The mode button cycles Heat, Cool and Auto; a wider card shows all modes as buttons. In Heat/Cool, tap a number to choose which end of the range the + and - buttons change. Hold the temperature to open the full controls.';
+      n.textContent = 'One full-width row (12 columns by 1 row). The mode button cycles Heat, Cool and Auto; on wide screens all modes show as buttons. In Heat/Cool, tap a number to choose which end of the range the + and - buttons change. Hold the temperature to open the full controls.';
       w.append(n);
     }
   }
@@ -1559,7 +1566,7 @@ select{flex:1;min-width:0;padding:8px;border-radius:8px;border:1px solid var(--d
     { type: 'mobile-deck-dock', name: 'Mobile Deck: Dock', preview: true, description: 'Floating bottom menu that replaces the top bar and sidebar.' },
     { type: 'mobile-deck-button', name: 'Mobile Deck: Button', preview: true, description: 'Pill button with swipe-to-adjust slider for lights, covers, fans, volume and numbers.' },
     { type: 'mobile-deck-popup', name: 'Mobile Deck: Popup', preview: false, description: 'Bottom sheet that opens from a #hash and holds any cards.' },
-    { type: 'mobile-deck-thermostat', name: 'Mobile Deck: Thermostat', preview: true, description: 'Compact 4x2 thermostat: temperature, humidity, set point, mode and power.' },
+    { type: 'mobile-deck-thermostat', name: 'Mobile Deck: Thermostat', preview: true, description: 'Full-width single-row thermostat: temperature, humidity, set point, mode and power.' },
     { type: 'mobile-deck-separator', name: 'Mobile Deck: Separator', preview: true, description: 'Section heading with an icon and a fading line.' }
   );
 
