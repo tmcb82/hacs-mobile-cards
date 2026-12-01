@@ -1,13 +1,13 @@
 /*!
- * Mobile Deck v0.3.0 — mobile-first dashboard cards for Home Assistant
- * Cards: dock (floating bottom menu), button, popup, separator. Each has a visual editor.
+ * Mobile Deck v0.4.0 — mobile-first dashboard cards for Home Assistant
+ * Cards: dock (floating bottom menu), button, thermostat, popup, separator. Each has a visual editor.
  * MIT License
  */
 (() => {
   'use strict';
   if (window.__mobileDeck) return;
   window.__mobileDeck = true;
-  const VERSION = '0.3.0';
+  const VERSION = '0.4.0';
 
   /* ------------------------------------------------------------------ *
    * Helpers
@@ -130,6 +130,14 @@
     return `var(--state-${d}-active-color, var(--state-active-color, var(--primary-color)))`;
   }
 
+  const DOMAIN_ICONS = {
+    light: 'mdi:lightbulb', switch: 'mdi:toggle-switch', fan: 'mdi:fan', cover: 'mdi:window-shutter', lock: 'mdi:lock', climate: 'mdi:thermostat',
+    media_player: 'mdi:cast', script: 'mdi:script-text', scene: 'mdi:palette', button: 'mdi:gesture-tap-button', input_button: 'mdi:gesture-tap-button',
+    input_boolean: 'mdi:toggle-switch-outline', automation: 'mdi:robot', sensor: 'mdi:eye', binary_sensor: 'mdi:radiobox-blank', camera: 'mdi:video',
+    vacuum: 'mdi:robot-vacuum', alarm_control_panel: 'mdi:shield-home', humidifier: 'mdi:air-humidifier', siren: 'mdi:bullhorn', valve: 'mdi:valve',
+    number: 'mdi:ray-vertex', input_number: 'mdi:ray-vertex', select: 'mdi:format-list-bulleted', person: 'mdi:account', device_tracker: 'mdi:account',
+    water_heater: 'mdi:water-boiler',
+  };
   const NAMED_COLORS = {
     red: ['Red', '#f44336'], pink: ['Pink', '#e91e63'], purple: ['Purple', '#9c27b0'], 'deep-purple': ['Deep purple', '#673ab7'],
     indigo: ['Indigo', '#3f51b5'], blue: ['Blue', '#2196f3'], 'light-blue': ['Light blue', '#03a9f4'], cyan: ['Cyan', '#00bcd4'],
@@ -674,10 +682,13 @@ ha-card:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
       this._ic = r.querySelector('.ic');
       this._nm = r.querySelector('.nm');
       this._stEl = r.querySelector('.st');
-      const useState = !c.icon && c.entity && customElements.get('ha-state-icon');
+      // No icon chosen: follow the entity's own (state-aware) icon. ha-state-icon may not be defined yet when the
+      // card is built, so create it anyway (it upgrades when defined) and keep a plain ha-icon as a fallback.
+      const useState = !c.icon && !!c.entity;
       this._icon = document.createElement(useState ? 'ha-state-icon' : 'ha-icon');
-      this._useState = !!useState;
+      this._useState = useState;
       r.querySelector('.ic').appendChild(this._icon);
+      if (useState) { this._fb = document.createElement('ha-icon'); r.querySelector('.ic').appendChild(this._fb); }
       this._bind();
     }
 
@@ -709,8 +720,15 @@ ha-card:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
       }
       this._stEl.textContent = txt;
 
-      if (this._useState && st) { this._icon.hass = h; this._icon.stateObj = st; }
-      else this._icon.setAttribute('icon', c.icon || st?.attributes.icon || (c.entity ? 'mdi:help-circle-outline' : 'mdi:gesture-tap-button'));
+      if (this._useState) {
+        const ok = !!customElements.get('ha-state-icon');
+        this._icon.style.display = ok ? '' : 'none';
+        this._fb.style.display = ok ? 'none' : '';
+        if (st) { this._icon.hass = h; this._icon.stateObj = st; }
+        this._fb.setAttribute('icon', st?.attributes.icon || DOMAIN_ICONS[domainOf(c.entity)] || 'mdi:bookmark-outline');
+      } else {
+        this._icon.setAttribute('icon', c.icon || (c.entity ? 'mdi:help-circle-outline' : 'mdi:gesture-tap-button'));
+      }
     }
 
     _paintDrag() {
@@ -779,6 +797,214 @@ ha-card:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
       el.addEventListener('pointercancel', (e) => finish(e, true));
       el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this._act('tap'); } });
       el.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Card: thermostat (4 columns x 2 rows in the sections grid)
+   * ------------------------------------------------------------------ */
+  const CLIMATE_MODES = {
+    heat: { icon: 'mdi:fire', label: 'Heat', color: 'var(--state-climate-heat-color, #ff8100)' },
+    cool: { icon: 'mdi:snowflake', label: 'Cool', color: 'var(--state-climate-cool-color, #2b9af9)' },
+    heat_cool: { icon: 'mdi:sun-snowflake-variant', label: 'Heat/Cool', color: 'var(--state-climate-heat_cool-color, #4caf50)' },
+    auto: { icon: 'mdi:thermostat-auto', label: 'Auto', color: 'var(--state-climate-auto-color, #4caf50)' },
+  };
+  const THERMO_CSS = `
+:host{display:block;height:100%}
+*{box-sizing:border-box}
+button{appearance:none;border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent;
+  display:grid;place-items:center;transition:transform .12s,opacity .2s}
+button:active{transform:scale(.9)}
+button[disabled]{opacity:.35;pointer-events:none}
+ha-icon{--mdc-icon-size:18px}
+ha-card{position:relative;height:100%;min-height:112px;padding:8px;display:grid;grid-template-columns:1fr 1fr;
+  grid-template-rows:26px minmax(0,1fr) 30px;gap:4px;overflow:hidden;container-type:inline-size;
+  border-radius:var(--ha-card-border-radius,var(--mdeck-radius,20px));user-select:none;-webkit-user-select:none}
+.fill{position:absolute;inset:0;background:var(--acc);opacity:.08;transition:opacity .4s;pointer-events:none}
+.act .fill{opacity:.2}.off .fill{opacity:0}
+.top{position:relative;grid-column:1/3;display:flex;align-items:center;justify-content:space-between}
+.modebtn,.pwr{width:26px;height:26px;border-radius:50%;background:var(--secondary-background-color);color:var(--acc)}
+.pwr{color:var(--secondary-text-color)}.pwr.on{color:var(--text-primary-color,#fff);background:var(--acc)}
+.name{display:none;flex:1;min-width:0;padding:0 8px;font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cur{position:relative;grid-column:1/3;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:0;line-height:1}
+.t{display:flex;align-items:flex-start;gap:1px;color:var(--primary-text-color)}
+.n{font-size:24px;font-weight:300;letter-spacing:-.5px}
+@supports (font-size:1cqi){.n{font-size:clamp(22px,22cqi,44px)}}
+.u{font-size:11px;margin-top:2px;color:var(--secondary-text-color)}
+.hum{display:flex;align-items:center;margin-top:2px;font-size:11px;color:var(--secondary-text-color)}
+.hum ha-icon{--mdc-icon-size:14px;margin-right:-1px}.hum:empty{display:none}
+.step{position:relative;grid-column:1/3;display:grid;grid-template-columns:30px 1fr 30px;align-items:center}
+.step>button{width:30px;height:30px;border-radius:50%;background:var(--secondary-background-color)}
+.set{display:flex;justify-content:center;align-items:baseline;gap:4px;font-weight:600;font-size:16px;color:var(--primary-text-color)}
+.set .e{display:inline;opacity:.5;font-size:15px;padding:2px}.set .e.sel{opacity:1;color:var(--acc)}
+.seg{display:none;position:relative;grid-column:1/3;gap:4px}
+.seg button{flex:1;grid-auto-flow:column;gap:4px;border-radius:16px;font-size:12px;font-weight:600;color:var(--secondary-text-color);
+  background:var(--secondary-background-color)}
+.seg button.on{background:var(--acc);color:var(--text-primary-color,#fff)}
+.seg ha-icon{--mdc-icon-size:16px}
+.na{opacity:.6}
+@container (min-width:220px){
+  ha-card{grid-template-columns:1fr auto;column-gap:12px;grid-template-rows:26px minmax(0,1fr) 32px}
+  .modebtn{display:none}.name{display:block;padding-left:2px}
+  .cur{grid-column:1;grid-row:2;align-items:flex-start}
+  .step{grid-column:2;grid-row:2;width:148px;align-self:center}
+  .seg{display:flex;grid-row:3}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none !important}}
+`;
+  const fmtNum = (v, h) => (Number.isFinite(v) ? v.toLocaleString(h?.locale?.language || undefined, { maximumFractionDigits: 1 }) : '--');
+
+  class MobileDeckThermostat extends HTMLElement {
+    static getConfigElement() { return document.createElement('mobile-deck-thermostat-editor'); }
+    static getStubConfig(hass, entities) { return { entity: (entities || []).find((x) => x.startsWith('climate.')) || '' }; }
+    constructor() { super(); this.attachShadow({ mode: 'open' }); this._edge = 'high'; this._pend = null; this._last = null; this._segKey = null; this._allowed = []; }
+    setConfig(c) {
+      if (!c) throw new Error('Invalid configuration');
+      this._c = { ...c };
+      this._build();
+      this._update();
+    }
+    set hass(h) { this._h = h; this._update(); }
+    getCardSize() { return 2; }
+    getGridOptions() { return { columns: 4, rows: 2, min_columns: 4, min_rows: 2 }; }
+
+    _build() {
+      const r = this.shadowRoot;
+      r.innerHTML =
+        `<style>${THERMO_CSS}</style><ha-card><div class="fill"></div>` +
+        '<div class="top"><button class="modebtn" data-a="cycle" aria-label="Change mode"><ha-icon icon="mdi:thermostat"></ha-icon></button>' +
+        '<span class="name"></span><button class="pwr" data-a="power" aria-label="Power"><ha-icon icon="mdi:power"></ha-icon></button></div>' +
+        '<div class="cur"><div class="t"><span class="n">--</span><span class="u"></span></div><div class="hum"></div></div>' +
+        '<div class="step"><button data-a="dec" aria-label="Lower"><ha-icon icon="mdi:minus"></ha-icon></button><div class="set"></div>' +
+        '<button data-a="inc" aria-label="Raise"><ha-icon icon="mdi:plus"></ha-icon></button></div><div class="seg"></div></ha-card>';
+      const q = (x) => r.querySelector(x);
+      this._el = { card: q('ha-card'), name: q('.name'), n: q('.n'), u: q('.u'), hum: q('.hum'), set: q('.set'), seg: q('.seg'),
+        modebtn: q('.modebtn'), pwr: q('.pwr'), dec: q('[data-a=dec]'), inc: q('[data-a=inc]') };
+      this._segKey = null;
+      this._el.card.addEventListener('click', (e) => this._click(e));
+      const cur = q('.cur');
+      let t = null;
+      cur.addEventListener('pointerdown', () => { t = setTimeout(() => { buzz(); runAction(this._h, { action: 'more-info' }, this._c.entity); }, 500); });
+      ['pointerup', 'pointercancel', 'pointerleave', 'pointermove'].forEach((ev) => cur.addEventListener(ev, () => clearTimeout(t)));
+      cur.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
+
+    _st() { return this._c?.entity ? this._h?.states[this._c.entity] : null; }
+    _range(st) {
+      const a = st.attributes;
+      return ['heat_cool', 'auto'].includes(st.state) && Number.isFinite(a.target_temp_low) && Number.isFinite(a.target_temp_high);
+    }
+    _vals(st) {
+      if (this._pend && Date.now() < this._pend.until && this._pend.range === this._range(st)) return this._pend;
+      const a = st.attributes;
+      return { temp: a.temperature, low: a.target_temp_low, high: a.target_temp_high };
+    }
+
+    _update() {
+      if (!this._c || !this._el) return;
+      const h = this._h, st = this._st(), e = this._el;
+      if (!st) {
+        e.name.textContent = this._c.name ?? '';
+        e.n.textContent = '--'; e.u.textContent = ''; e.set.textContent = '';
+        e.hum.textContent = this._c.entity ? 'Not found' : 'Choose a climate entity';
+        [e.dec, e.inc, e.pwr, e.modebtn].forEach((b) => { b.disabled = true; });
+        return;
+      }
+      const a = st.attributes, state = st.state;
+      const off = state === 'off', na = state === 'unavailable' || state === 'unknown';
+      if (!off && !na) this._last = state;
+      const m = CLIMATE_MODES[state];
+      e.card.style.setProperty('--acc', off || na ? 'var(--state-inactive-color, var(--secondary-text-color))' : m?.color || 'var(--primary-color)');
+      e.card.classList.toggle('act', ['heating', 'cooling'].includes(a.hvac_action));
+      e.card.classList.toggle('off', off || na);
+      e.card.classList.toggle('na', na);
+
+      e.name.textContent = this._c.name ?? a.friendly_name ?? this._c.entity;
+      e.n.textContent = fmtNum(a.current_temperature, h);
+      e.u.textContent = h?.config?.unit_system?.temperature || '°';
+      const hs = this._c.humidity_entity ? parseFloat(h?.states[this._c.humidity_entity]?.state) : a.current_humidity;
+      e.hum.innerHTML = Number.isFinite(hs) ? `<ha-icon icon="mdi:water-percent"></ha-icon>${Math.round(hs)}%` : '';
+
+      // modes
+      const base = this._c.modes?.length ? this._c.modes : ['heat', 'cool', 'heat_cool', 'auto'];
+      this._allowed = base.filter((x) => CLIMATE_MODES[x] && a.hvac_modes?.includes(x));
+      const key = this._allowed.join();
+      if (key !== this._segKey) {
+        this._segKey = key;
+        e.seg.innerHTML = this._allowed.map((x) =>
+          `<button data-a="mode" data-m="${x}"><ha-icon icon="${CLIMATE_MODES[x].icon}"></ha-icon><span>${CLIMATE_MODES[x].label}</span></button>`).join('');
+      }
+      e.seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.m === state));
+      const shown = CLIMATE_MODES[state] ? state : CLIMATE_MODES[this._last] ? this._last : this._allowed[0];
+      e.modebtn.querySelector('ha-icon').setAttribute('icon', CLIMATE_MODES[shown]?.icon || 'mdi:thermostat');
+      e.modebtn.disabled = na || !this._allowed.length;
+      e.pwr.disabled = na;
+      e.pwr.classList.toggle('on', !off && !na);
+
+      // set point(s)
+      const v = this._vals(st), range = this._range(st);
+      const has = range ? Number.isFinite(v.low) && Number.isFinite(v.high) : Number.isFinite(v.temp);
+      if (range && has) {
+        e.set.innerHTML = ['low', 'high'].map((k) =>
+          `<button class="e${this._edge === k ? ' sel' : ''}" data-a="edge" data-e="${k}">${fmtNum(v[k], h)}</button>`).join('<span>–</span>');
+      } else e.set.textContent = has ? `${fmtNum(v.temp, h)}°` : '--';
+      e.dec.disabled = e.inc.disabled = off || na || !has;
+    }
+
+    _click(ev) {
+      const t = ev.target.closest('[data-a]');
+      if (!t || t.disabled) return;
+      buzz();
+      switch (t.dataset.a) {
+        case 'dec': this._adjust(-1); break;
+        case 'inc': this._adjust(1); break;
+        case 'power': this._power(); break;
+        case 'cycle': this._cycle(); break;
+        case 'mode': this._setMode(t.dataset.m); break;
+        case 'edge': this._edge = t.dataset.e; this._update(); break;
+        default: break;
+      }
+    }
+
+    _call(service, data) { return this._h?.callService('climate', service, { entity_id: this._c.entity, ...data }); }
+    _setMode(m) { if (m) this._call('set_hvac_mode', { hvac_mode: m }); }
+    _cycle() {
+      const st = this._st(); if (!st || !this._allowed.length) return;
+      const i = this._allowed.indexOf(st.state);
+      this._setMode(this._allowed[(i + 1) % this._allowed.length]);
+    }
+    _power() {
+      const st = this._st(); if (!st) return;
+      const modes = st.attributes.hvac_modes || [];
+      if (st.state === 'off') {
+        const t = modes.includes(this._last) ? this._last : ['heat', 'cool', 'heat_cool', 'auto'].find((x) => modes.includes(x)) || modes.find((x) => x !== 'off');
+        this._setMode(t);
+      } else if (modes.includes('off')) this._setMode('off');
+      else this._call('turn_off');
+    }
+
+    _adjust(dir) {
+      const st = this._st(); if (!st) return;
+      const a = st.attributes, F = String(this._h?.config?.unit_system?.temperature || '').includes('F');
+      const step = +this._c.step || a.target_temp_step || (F ? 1 : 0.5);
+      const min = a.min_temp ?? (F ? 45 : 7), max = a.max_temp ?? (F ? 95 : 35);
+      const snap = (x) => +(Math.round(x / step) * step).toFixed(2);
+      const nxt = (x) => clamp(snap((Number.isFinite(x) ? x : a.current_temperature ?? min) + dir * step), min, max);
+      const v = { ...this._vals(st) };
+      const range = this._range(st);
+      if (range) {
+        v[this._edge] = nxt(v[this._edge]);
+        if (v.low > v.high) { if (this._edge === 'low') v.high = v.low; else v.low = v.high; }
+      } else v.temp = nxt(v.temp);
+      this._pend = { temp: v.temp, low: v.low, high: v.high, range, until: Date.now() + 5000 };
+      this._update();
+      clearTimeout(this._tm);
+      this._tm = setTimeout(() => {
+        const p = this._pend;
+        this._call('set_temperature', range ? { target_temp_low: p.low, target_temp_high: p.high } : { temperature: p.temp });
+        p.until = Date.now() + 2500;
+        setTimeout(() => this._update(), 2600);
+      }, 700);
     }
   }
 
@@ -1000,6 +1226,7 @@ h2{flex:1;margin:0;font-size:18px;font-weight:600;overflow:hidden;text-overflow:
     labels: 'Item labels', hide_header: 'Hide the top bar', hide_sidebar: 'Hide the sidebar',
     show_more: 'Show the Menu button', more_icon: 'Menu button icon', more_label: 'Menu button label',
     native_panels: 'Panels that keep the normal Home Assistant menus',
+    humidity_entity: 'Humidity sensor (optional)', modes: 'Modes to offer (empty = all supported)', step: 'Temperature step (optional)',
     menu_show_panels: 'Show the panel grid',
     menu_shortcuts: 'Shortcuts to show', menu_profile: 'Show profile', menu_native_toggle: 'Show the "Show Home Assistant menus" switch',
   };
@@ -1066,7 +1293,8 @@ select{flex:1;min-width:0;padding:8px;border-radius:8px;border:1px solid var(--d
       const w = this._shell();
       const schema = [
         { name: 'entity', selector: { entity: {} } },
-        { type: 'grid', name: '', schema: [{ name: 'name', selector: { text: {} } }, { name: 'icon', selector: { icon: {} } }] },
+        { name: 'name', selector: { text: {} } },
+        { name: 'icon', selector: { icon: {} }, context: { icon_entity: 'entity' } },
         { type: 'grid', name: '', schema: [{ name: 'show_state', selector: { boolean: {} } }, { name: 'show_slider', selector: { boolean: {} } }] },
         { name: 'color', selector: { text: {} } },
         { type: 'grid', name: '', schema: [
@@ -1109,6 +1337,24 @@ select{flex:1;min-width:0;padding:8px;border-radius:8px;border:1px solid var(--d
       const n = document.createElement('p');
       n.className = 'note';
       n.textContent = 'Open this popup from a dock item or button: set its tap action to Navigate with the path equal to the hash (for example #kitchen). Put this card in the same view you open it from.';
+      w.append(n);
+    }
+  }
+
+  class ThermostatEditor extends DeckEditor {
+    _draw() {
+      const w = this._shell();
+      const schema = [
+        { name: 'entity', selector: { entity: { domain: 'climate' } } },
+        { name: 'name', selector: { text: {} } },
+        { name: 'humidity_entity', selector: { entity: { domain: 'sensor', device_class: 'humidity' } } },
+        { name: 'modes', selector: { select: { multiple: true, mode: 'list', options: Object.entries(CLIMATE_MODES).map(([value, m]) => ({ value, label: m.label })) } } },
+        { name: 'step', selector: { number: { min: 0.1, max: 5, step: 0.1, mode: 'box' } } },
+      ];
+      w.append(this._form(schema, this._config, (v) => this._emit(clean(v))));
+      const n = document.createElement('p');
+      n.className = 'note';
+      n.textContent = 'Sized 4 columns by 2 rows by default (resize it in the card layout options). The mode button cycles Heat, Cool and Auto; a wider card shows all modes as buttons. In Heat/Cool, tap a number to choose which end of the range the + and - buttons change. Hold the temperature to open the full controls.';
       w.append(n);
     }
   }
@@ -1299,10 +1545,12 @@ select{flex:1;min-width:0;padding:8px;border-radius:8px;border:1px solid var(--d
     'mobile-deck-button': MobileDeckButton,
     'mobile-deck-separator': MobileDeckSeparator,
     'mobile-deck-popup': MobileDeckPopup,
+    'mobile-deck-thermostat': MobileDeckThermostat,
     'mobile-deck-dock-editor': DockEditor,
     'mobile-deck-button-editor': ButtonEditor,
     'mobile-deck-separator-editor': SeparatorEditor,
     'mobile-deck-popup-editor': PopupEditor,
+    'mobile-deck-thermostat-editor': ThermostatEditor,
   };
   for (const [name, cls] of Object.entries(defs)) if (!customElements.get(name)) customElements.define(name, cls);
 
@@ -1311,6 +1559,7 @@ select{flex:1;min-width:0;padding:8px;border-radius:8px;border:1px solid var(--d
     { type: 'mobile-deck-dock', name: 'Mobile Deck: Dock', preview: true, description: 'Floating bottom menu that replaces the top bar and sidebar.' },
     { type: 'mobile-deck-button', name: 'Mobile Deck: Button', preview: true, description: 'Pill button with swipe-to-adjust slider for lights, covers, fans, volume and numbers.' },
     { type: 'mobile-deck-popup', name: 'Mobile Deck: Popup', preview: false, description: 'Bottom sheet that opens from a #hash and holds any cards.' },
+    { type: 'mobile-deck-thermostat', name: 'Mobile Deck: Thermostat', preview: true, description: 'Compact 4x2 thermostat: temperature, humidity, set point, mode and power.' },
     { type: 'mobile-deck-separator', name: 'Mobile Deck: Separator', preview: true, description: 'Section heading with an icon and a fading line.' }
   );
 
