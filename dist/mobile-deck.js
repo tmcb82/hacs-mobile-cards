@@ -1,5 +1,5 @@
 /*!
- * Mobile Deck v0.2.0 — mobile-first dashboard cards for Home Assistant
+ * Mobile Deck v0.2.1 — mobile-first dashboard cards for Home Assistant
  * Cards: dock (floating bottom menu), button, popup, separator. Each has a visual editor.
  * MIT License
  */
@@ -7,7 +7,7 @@
   'use strict';
   if (window.__mobileDeck) return;
   window.__mobileDeck = true;
-  const VERSION = '0.2.0';
+  const VERSION = '0.2.1';
 
   /* ------------------------------------------------------------------ *
    * Helpers
@@ -957,7 +957,7 @@ h2{flex:1;margin:0;font-size:18px;font-weight:600;overflow:hidden;text-overflow:
     labels: 'Item labels', hide_header: 'Hide the top bar', hide_sidebar: 'Hide the sidebar',
     show_more: 'Show the Menu button', more_icon: 'Menu button icon', more_label: 'Menu button label',
     native_panels: 'Panels that keep the normal Home Assistant menus',
-    menu_show_panels: 'Show the panel grid', menu_panels: 'Panels to show (leave empty for all)',
+    menu_show_panels: 'Show the panel grid',
     menu_shortcuts: 'Shortcuts to show', menu_profile: 'Show profile', menu_native_toggle: 'Show the "Show Home Assistant menus" switch',
   };
 
@@ -973,6 +973,10 @@ summary .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space
 .ib{appearance:none;border:0;background:none;color:var(--secondary-text-color);width:32px;height:32px;border-radius:50%;cursor:pointer;display:grid;place-items:center}
 .ib:hover{background:var(--secondary-background-color)}.ib[disabled]{opacity:.3;pointer-events:none}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.pr{display:flex;align-items:center;gap:10px;padding:2px 4px 2px 12px;border:1px solid var(--divider-color);border-radius:12px;margin-bottom:6px}
+.pr.miss{opacity:.5}.pr .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.add{display:flex;gap:8px;margin-top:8px}
+select{flex:1;min-width:0;padding:8px;border-radius:8px;border:1px solid var(--divider-color);background:var(--card-background-color);color:var(--primary-text-color);font:inherit}
 .b{appearance:none;border:1px solid var(--primary-color);background:none;color:var(--primary-color);border-radius:18px;padding:8px 14px;font:inherit;font-size:13px;cursor:pointer}
 .b.f{background:var(--primary-color);color:var(--text-primary-color,#fff)}.b[disabled]{opacity:.4;pointer-events:none}
 `;
@@ -1065,7 +1069,6 @@ summary .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space
   ];
   const ITEM_LABELS = { ...LABELS, entity: 'Show a dot while this entity is on (optional)', tap_action: 'When tapped' };
   const dockSchema = (hass) => {
-    const panelOptions = sidebarPanels(hass, true).map((p) => ({ value: p.url, label: p.title }));
     return [
       { name: 'labels', selector: { select: { mode: 'dropdown', options: [
         { value: 'active', label: 'Only on the active item' }, { value: 'always', label: 'Always' }, { value: 'never', label: 'Never (icons only)' }] } } },
@@ -1076,7 +1079,6 @@ summary .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space
         { name: 'menu_shortcuts', selector: { select: { multiple: true, mode: 'list', options: [
           { value: 'search', label: 'Search' }, { value: 'assist', label: 'Assist' }, { value: 'edit', label: 'Edit dashboard' }, { value: 'reload', label: 'Reload' }] } } },
         { name: 'menu_show_panels', selector: { boolean: {} } },
-        { name: 'menu_panels', selector: { select: { multiple: true, mode: 'list', options: panelOptions } } },
       ] },
       { name: 'native_panels', selector: { text: { multiple: true } } },
     ];
@@ -1091,7 +1093,10 @@ summary .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space
         labels: 'active', hide_header: true, hide_sidebar: true, show_more: true, more_icon: 'mdi:dots-grid', native_panels: DEFAULT_NATIVE,
         menu_show_panels: true, menu_shortcuts: ['search', 'assist', 'edit', 'reload'], menu_profile: true, menu_native_toggle: true, ...c,
       };
-      w.append(this._form(dockSchema(this._hass), data, (v) => this._emit(clean({ ...v, items: this._config.items }))));
+      w.append(this._form(dockSchema(this._hass), data, (v) => this._emit(clean({ ...v, items: this._config.items, menu_panels: this._config.menu_panels }))));
+      this._panelBox = document.createElement('div');
+      w.append(this._panelBox);
+      this._drawPanels();
 
       const h = document.createElement('div');
       h.className = 'h'; h.textContent = 'Items (up to 5)';
@@ -1125,8 +1130,65 @@ summary .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space
       w.append(acts);
       const n = document.createElement('p');
       n.className = 'note';
-      n.textContent = 'Under Menu button contents you choose which panels, shortcuts, profile chip and menu switch appear in the Menu sheet. The dock stays on every dashboard once it has loaded. Add this card to each view for a seamless handover. Add ?mdeck=off to the URL to disable everything.';
+      n.textContent = 'Under Menu button contents you choose the shortcuts, profile chip and menu switch. The panel list below lets you pick and reorder the panels. The dock stays on every dashboard once it has loaded. Add this card to each view for a seamless handover. Add ?mdeck=off to the URL to disable everything.';
       w.append(n);
+    }
+
+    _setPanels(arr) {
+      const cfg = { ...this._config };
+      if (arr?.length) cfg.menu_panels = arr; else delete cfg.menu_panels;
+      this._emit(cfg);
+      this._drawPanels();
+    }
+    _drawPanels() {
+      const box = this._panelBox;
+      if (!box) return;
+      box.innerHTML = '';
+      const all = sidebarPanels(this._hass, true);
+      const byUrl = new Map(all.map((p) => [p.url, p]));
+      const sel = Array.isArray(this._config.menu_panels) ? this._config.menu_panels : [];
+      const h = document.createElement('div');
+      h.className = 'h'; h.textContent = 'Panels in the Menu button';
+      box.append(h);
+      if (!sel.length) {
+        const n = document.createElement('p');
+        n.className = 'note';
+        n.textContent = 'Showing every sidebar panel in sidebar order.';
+        const acts = document.createElement('div');
+        acts.className = 'acts';
+        acts.append(this._btn('Choose and order panels', 'f', () => this._setPanels(sidebarPanels(this._hass).map((p) => p.url))));
+        box.append(n, acts);
+        return;
+      }
+      sel.forEach((url, i) => {
+        const p = byUrl.get(url);
+        const r = document.createElement('div');
+        r.className = 'pr' + (p ? '' : ' miss');
+        r.innerHTML = `<ha-icon icon="${esc(p?.icon || 'mdi:help-circle-outline')}"></ha-icon><span class="n">${esc(p?.title || url + ' (not found)')}</span>` +
+          `<span class="ctl"><button class="ib" data-k="up" ${i === 0 ? 'disabled' : ''} aria-label="Move up"><ha-icon icon="mdi:arrow-up"></ha-icon></button>` +
+          `<button class="ib" data-k="down" ${i === sel.length - 1 ? 'disabled' : ''} aria-label="Move down"><ha-icon icon="mdi:arrow-down"></ha-icon></button>` +
+          '<button class="ib" data-k="del" aria-label="Remove"><ha-icon icon="mdi:close"></ha-icon></button></span>';
+        r.addEventListener('click', (e) => {
+          const k = e.target.closest('button')?.dataset.k;
+          if (!k) return;
+          const arr = [...sel];
+          if (k === 'del') arr.splice(i, 1);
+          else { const j = k === 'up' ? i - 1 : i + 1; [arr[i], arr[j]] = [arr[j], arr[i]]; }
+          this._setPanels(arr);
+        });
+        box.append(r);
+      });
+      const rest = all.filter((p) => !sel.includes(p.url));
+      const add = document.createElement('div');
+      add.className = 'add';
+      if (rest.length) {
+        const dd = document.createElement('select');
+        dd.innerHTML = '<option value="">Add a panel…</option>' + rest.map((p) => `<option value="${esc(p.url)}">${esc(p.title)}</option>`).join('');
+        dd.addEventListener('change', () => { if (dd.value) this._setPanels([...sel, dd.value]); });
+        add.append(dd);
+      }
+      add.append(this._btn('Reset to all', '', () => this._setPanels([])));
+      box.append(add);
     }
 
     _items() { return Array.isArray(this._config.items) ? this._config.items : []; }
