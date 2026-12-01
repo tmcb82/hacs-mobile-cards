@@ -37,6 +37,10 @@ views:
             labels: active            # active | always | never
             hide_header: true
             hide_sidebar: true
+            menu_panels: [lovelace, map, energy, config]   # only these in the Menu sheet
+            menu_shortcuts: [search, assist]
+            menu_profile: true
+            menu_native_toggle: true
             items:
               - name: Home
                 icon: mdi:home
