@@ -1,5 +1,5 @@
 /*!
- * Mobile Deck v0.2.1 — mobile-first dashboard cards for Home Assistant
+ * Mobile Deck v0.3.0 — mobile-first dashboard cards for Home Assistant
  * Cards: dock (floating bottom menu), button, popup, separator. Each has a visual editor.
  * MIT License
  */
@@ -7,7 +7,7 @@
   'use strict';
   if (window.__mobileDeck) return;
   window.__mobileDeck = true;
-  const VERSION = '0.2.1';
+  const VERSION = '0.3.0';
 
   /* ------------------------------------------------------------------ *
    * Helpers
@@ -128,6 +128,42 @@
     const d = domainOf(st.entity_id);
     if (d === 'light' && Array.isArray(st.attributes.rgb_color)) return `rgb(${st.attributes.rgb_color.join(',')})`;
     return `var(--state-${d}-active-color, var(--state-active-color, var(--primary-color)))`;
+  }
+
+  const NAMED_COLORS = {
+    red: ['Red', '#f44336'], pink: ['Pink', '#e91e63'], purple: ['Purple', '#9c27b0'], 'deep-purple': ['Deep purple', '#673ab7'],
+    indigo: ['Indigo', '#3f51b5'], blue: ['Blue', '#2196f3'], 'light-blue': ['Light blue', '#03a9f4'], cyan: ['Cyan', '#00bcd4'],
+    teal: ['Teal', '#009688'], green: ['Green', '#4caf50'], 'light-green': ['Light green', '#8bc34a'], lime: ['Lime', '#cddc39'],
+    yellow: ['Yellow', '#ffeb3b'], amber: ['Amber', '#ffc107'], orange: ['Orange', '#ff9800'], 'deep-orange': ['Deep orange', '#ff5722'],
+    brown: ['Brown', '#795548'], 'light-grey': ['Light grey', '#bdbdbd'], grey: ['Grey', '#9e9e9e'], 'dark-grey': ['Dark grey', '#616161'],
+    'blue-grey': ['Blue grey', '#607d8b'], black: ['Black', '#000000'], white: ['White', '#ffffff'],
+  };
+  const ICON_BG_OPTIONS = [
+    { value: 'default', label: 'Default (theme surface)' },
+    { value: 'none', label: 'None (transparent)' },
+    { value: 'state', label: 'Match entity state colour' },
+    { value: 'primary', label: 'Theme primary colour' },
+    { value: 'accent', label: 'Theme accent colour' },
+    ...Object.entries(NAMED_COLORS).map(([value, [label]]) => ({ value, label })),
+  ];
+  /* CSS value for the icon circle fill, or null for the default look */
+  function iconBgCss(choice, accent) {
+    if (!choice || choice === 'default') return null;
+    if (choice === 'none') return 'transparent';
+    if (choice === 'state') return accent;
+    if (choice === 'primary') return 'var(--primary-color)';
+    if (choice === 'accent') return 'var(--accent-color, var(--primary-color))';
+    const n = NAMED_COLORS[choice];
+    return n ? `var(--${choice}-color, ${n[1]})` : null;
+  }
+  /* Pick a readable icon colour for a solid fill */
+  function contrastIcon(el, choice) {
+    let rgb = null;
+    const m = /rgba?\(\s*(\d+)[ ,]+(\d+)[ ,]+(\d+)/.exec(getComputedStyle(el).backgroundColor || '');
+    if (m) rgb = [+m[1], +m[2], +m[3]];
+    else if (NAMED_COLORS[choice]) { const x = parseInt(NAMED_COLORS[choice][1].slice(1), 16); rgb = [x >> 16, (x >> 8) & 255, x & 255]; }
+    if (!rgb) return '#ffffff';
+    return (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255 > 0.62 ? '#1b1b1b' : '#ffffff';
   }
 
   function sliderSpec(h, st) {
@@ -635,6 +671,7 @@ ha-card:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
       r.innerHTML = `<style>${BUTTON_CSS}</style><ha-card tabindex="0" role="button"><div class="fill"></div><div class="ic"></div><div class="tx"><div class="nm"></div><div class="st"></div></div></ha-card>`;
       this._card = r.querySelector('ha-card');
       this._fill = r.querySelector('.fill');
+      this._ic = r.querySelector('.ic');
       this._nm = r.querySelector('.nm');
       this._stEl = r.querySelector('.st');
       const useState = !c.icon && c.entity && customElements.get('ha-state-icon');
@@ -654,7 +691,12 @@ ha-card:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
       if (this._pct != null) pct = this._pct;
       else if (this._opt && Date.now() < this._opt.until) pct = this._opt.pct;
 
-      this._card.style.setProperty('--acc', c.color && active ? c.color : stateColor(st));
+      const accent = c.color && active ? c.color : stateColor(st);
+      this._card.style.setProperty('--acc', accent);
+      const choice = active ? c.icon_bg_active : c.icon_bg_inactive;
+      const bg = iconBgCss(choice, accent);
+      this._ic.style.backgroundColor = bg ?? '';
+      this._ic.style.color = bg && bg !== 'transparent' ? contrastIcon(this._ic, choice) : '';
       this._card.classList.toggle('na', st?.state === 'unavailable');
       this._card.style.touchAction = this._spec ? 'pan-y' : 'auto';
       this._fill.style.width = `${pct}%`;
@@ -951,6 +993,7 @@ h2{flex:1;margin:0;font-size:18px;font-weight:600;overflow:hidden;text-overflow:
 
   const LABELS = {
     entity: 'Entity', name: 'Name', icon: 'Icon', color: 'Active colour (optional, any CSS colour)',
+    icon_bg_inactive: 'Icon circle fill (inactive)', icon_bg_active: 'Icon circle fill (active)',
     show_state: 'Show state', show_slider: 'Swipe-to-adjust slider',
     tap_action: 'Tap action', hold_action: 'Hold action', double_tap_action: 'Double-tap action',
     hash: 'Hash that opens this popup', cards: 'Cards (YAML list)',
@@ -1026,9 +1069,17 @@ select{flex:1;min-width:0;padding:8px;border-radius:8px;border:1px solid var(--d
         { type: 'grid', name: '', schema: [{ name: 'name', selector: { text: {} } }, { name: 'icon', selector: { icon: {} } }] },
         { type: 'grid', name: '', schema: [{ name: 'show_state', selector: { boolean: {} } }, { name: 'show_slider', selector: { boolean: {} } }] },
         { name: 'color', selector: { text: {} } },
+        { type: 'grid', name: '', schema: [
+          { name: 'icon_bg_inactive', selector: { select: { mode: 'dropdown', options: ICON_BG_OPTIONS } } },
+          { name: 'icon_bg_active', selector: { select: { mode: 'dropdown', options: ICON_BG_OPTIONS } } },
+        ] },
         actionsGroup(),
       ];
-      w.append(this._form(schema, { show_state: true, show_slider: true, ...this._config }, (v) => this._emit(clean(v))));
+      w.append(this._form(schema, { show_state: true, show_slider: true, icon_bg_inactive: 'default', icon_bg_active: 'default', ...this._config }, (v) => {
+        const o = { ...v };
+        for (const k of ['icon_bg_inactive', 'icon_bg_active']) if (o[k] === 'default') delete o[k];
+        this._emit(clean(o));
+      }));
       const n = document.createElement('p');
       n.className = 'note';
       n.textContent = 'Swipe sideways on the button to dim lights, move covers, set fan speed, media volume or number values. Tap toggles, hold opens details.';
